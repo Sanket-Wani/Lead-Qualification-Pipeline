@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lead Qualification Engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    body { background: #0a0a0f; color: #f8fafc; font-family: Inter, sans-serif; }
+    .mono { font-family: "JetBrains Mono", monospace; }
+    .surface { background: #13131a; border: 1px solid #252536; }
+    .accent { background: #6366f1; }
+    .toast { position: fixed; right: 1rem; top: 1rem; z-index: 60; }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast hidden rounded-md px-4 py-3 text-sm font-semibold shadow-lg"></div>
+
+  <header class="border-b border-[#252536] bg-[#0d0d14]">
+    <div class="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 md:flex-row md:items-center md:justify-between">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight">Lead Qualification Engine</h1>
+        <p id="poll-status" class="mt-1 text-sm text-slate-400">Polling backend...</p>
+      </div>
+      <div class="grid grid-cols-4 gap-2 text-center">
+        <div class="surface rounded-md px-4 py-2"><div class="text-xs text-slate-400">Total</div><div id="stat-total" class="mono text-lg font-semibold">0</div></div>
+        <div class="surface rounded-md px-4 py-2"><div class="text-xs text-slate-400">HOT</div><div id="stat-hot" class="mono text-lg font-semibold text-red-400">0</div></div>
+        <div class="surface rounded-md px-4 py-2"><div class="text-xs text-slate-400">WARM</div><div id="stat-warm" class="mono text-lg font-semibold text-amber-300">0</div></div>
+        <div class="surface rounded-md px-4 py-2"><div class="text-xs text-slate-400">COLD</div><div id="stat-cold" class="mono text-lg font-semibold text-blue-300">0</div></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl px-4 py-6">
+    <div class="grid gap-6 lg:grid-cols-[380px_1fr]">
+      <section class="surface rounded-md p-5">
+        <div class="mb-5 flex items-start justify-between gap-4">
+          <div>
+            <h2 class="text-lg font-semibold">Send Test Lead</h2>
+            <p class="mt-1 text-xs text-slate-400">Dev mode - secret is hardcoded for demo</p>
+          </div>
+        </div>
+        <form id="lead-form" class="space-y-4">
+          <label class="block">
+            <span class="text-sm text-slate-300">Name</span>
+            <input id="name" class="mt-1 w-full rounded-md border border-[#2d2d3d] bg-[#0a0a0f] px-3 py-2 outline-none focus:border-[#6366f1]" value="Avery Johnson" required>
+          </label>
+          <label class="block">
+            <span class="text-sm text-slate-300">Contact</span>
+            <input id="contact" class="mt-1 w-full rounded-md border border-[#2d2d3d] bg-[#0a0a0f] px-3 py-2 outline-none focus:border-[#6366f1]" value="avery@example.com" required>
+          </label>
+          <label class="block">
+            <span class="text-sm text-slate-300">Source</span>
+            <select id="source" class="mt-1 w-full rounded-md border border-[#2d2d3d] bg-[#0a0a0f] px-3 py-2 outline-none focus:border-[#6366f1]">
+              <option value="typeform">typeform</option>
+              <option value="facebook_lead">facebook_lead</option>
+              <option value="manual">manual</option>
+              <option value="api">api</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="text-sm text-slate-300">Message</span>
+            <textarea id="message" rows="7" class="mt-1 w-full rounded-md border border-[#2d2d3d] bg-[#0a0a0f] px-3 py-2 outline-none focus:border-[#6366f1]" required>We need to automate inbound lead triage this quarter. Our current process is slow, and we have budget approved if the integration can be live in two weeks.</textarea>
+          </label>
+          <button class="accent w-full rounded-md px-4 py-2 font-semibold text-white hover:bg-indigo-500" type="submit">Send Lead</button>
+        </form>
+      </section>
+
+      <section class="surface rounded-md p-5">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 class="text-lg font-semibold">Live Pipeline</h2>
+          <span class="text-xs text-slate-400">2s polling</span>
+        </div>
+        <div id="leads" class="grid gap-3"></div>
+      </section>
+    </div>
+
+    <section class="surface mt-6 rounded-md p-5">
+      <div class="mb-4 flex items-center justify-between">
+        <h2 class="text-lg font-semibold">CRM Notifications</h2>
+        <span class="text-xs text-slate-400">3s polling</span>
+      </div>
+      <div id="notifications" class="space-y-2"></div>
+    </section>
+  </main>
+
+  <div id="modal" class="fixed inset-0 z-50 hidden bg-black/70 p-4">
+    <div class="mx-auto mt-10 max-h-[85vh] max-w-4xl overflow-auto rounded-md border border-[#252536] bg-[#13131a] p-5">
+      <div class="mb-4 flex items-center justify-between gap-4">
+        <h3 class="text-lg font-semibold">Pipeline Timeline</h3>
+        <button id="close-modal" class="rounded-md border border-[#2d2d3d] px-3 py-1 text-sm hover:bg-[#1d1d29]">Close</button>
+      </div>
+      <div id="timeline" class="space-y-3"></div>
+    </div>
+  </div>
+
+  <script>
+    var API_BASE = "http://localhost:8000";
+    var DEV_SECRET = "80da8ea88f5a3453df05b0a93282de6efe608310ec9f6bad420f7c10e7c6a17c";
+    var intervals = [];
+
+    function showToast(message, ok) {
+      var toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.className = "toast rounded-md px-4 py-3 text-sm font-semibold shadow-lg " + (ok ? "bg-green-600 text-white" : "bg-red-600 text-white");
+      setTimeout(function () { toast.className += " hidden"; }, 3500);
+    }
+
+    function badge(text, cls) {
+      return "<span class=\"inline-flex rounded px-2 py-1 text-xs font-semibold " + cls + "\">" + (text || "unclassified") + "</span>";
+    }
+
+    function statusClass(status) {
+      if (status === "NOTIFIED") return "bg-green-500/15 text-green-300";
+      if (status === "FAILED") return "bg-red-500/15 text-red-300";
+      if (["VALIDATING", "EXTRACTING", "QUALIFYING", "ROUTING"].indexOf(status) >= 0) return "bg-indigo-500/15 text-indigo-300";
+      return "bg-slate-500/15 text-slate-300";
+    }
+
+    function classificationClass(value) {
+      if (value === "HOT") return "bg-red-500/15 text-red-300";
+      if (value === "WARM") return "bg-amber-500/15 text-amber-300";
+      if (value === "COLD") return "bg-blue-500/15 text-blue-300";
+      return "bg-slate-500/15 text-slate-300";
+    }
+
+    function relativeTime(value) {
+      if (!value) return "";
+      var seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000));
+      if (seconds < 60) return seconds + "s ago";
+      var minutes = Math.floor(seconds / 60);
+      if (minutes < 60) return minutes + "m ago";
+      return Math.floor(minutes / 60) + "h ago";
+    }
+
+    function hmacSignature(payload) {
+      var enc = new TextEncoder();
+      return crypto.subtle.importKey("raw", enc.encode(DEV_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
+        .then(function (key) { return crypto.subtle.sign("HMAC", key, enc.encode(payload)); })
+        .then(function (sig) {
+          var bytes = Array.prototype.slice.call(new Uint8Array(sig));
+          return "sha256=" + bytes.map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+        });
+    }
+
+    function refreshStats() {
+      fetch(API_BASE + "/api/v1/pipeline/stats")
+        .then(function (r) { return r.json(); })
+        .then(function (json) {
+          var data = json.data || {};
+          var cls = data.by_classification || {};
+          document.getElementById("stat-total").textContent = data.total || 0;
+          document.getElementById("stat-hot").textContent = cls.HOT || 0;
+          document.getElementById("stat-warm").textContent = cls.WARM || 0;
+          document.getElementById("stat-cold").textContent = cls.COLD || 0;
+          document.getElementById("poll-status").textContent = "Backend connected";
+        })
+        .catch(function () { document.getElementById("poll-status").textContent = "Backend unavailable"; });
+    }
+
+    function refreshLeads() {
+      fetch(API_BASE + "/api/v1/leads")
+        .then(function (r) { return r.json(); })
+        .then(function (json) {
+          var container = document.getElementById("leads");
+          var leads = (json.data || []).slice(0, 20);
+          if (!leads.length) {
+            container.innerHTML = "<div class=\"rounded-md border border-dashed border-[#2d2d3d] p-6 text-center text-sm text-slate-400\">No leads yet</div>";
+            return;
+          }
+          container.innerHTML = leads.map(function (lead) {
+            var score = lead.score == null ? 0 : Math.round(lead.score);
+            return "<button class=\"surface w-full rounded-md p-4 text-left hover:border-[#6366f1]\" data-lead-id=\"" + lead.id + "\">" +
+              "<div class=\"flex flex-wrap items-start justify-between gap-3\"><div><div class=\"font-semibold\">" + lead.name + "</div><div class=\"mono mt-1 text-xs text-slate-400\">" + lead.id + "</div></div><div class=\"flex gap-2\">" +
+              badge(lead.status, statusClass(lead.status)) + badge(lead.classification, classificationClass(lead.classification)) + "</div></div>" +
+              "<div class=\"mt-3 flex items-center justify-between text-xs text-slate-400\"><span>" + lead.source + "</span><span>" + relativeTime(lead.created_at) + "</span></div>" +
+              "<div class=\"mt-3 h-2 rounded bg-[#0a0a0f]\"><div class=\"h-2 rounded bg-[#6366f1]\" style=\"width:" + score + "%\"></div></div>" +
+              "</button>";
+          }).join("");
+          Array.prototype.forEach.call(container.querySelectorAll("[data-lead-id]"), function (el) {
+            el.addEventListener("click", function () { openLead(el.getAttribute("data-lead-id")); });
+          });
+        })
+        .catch(function () { document.getElementById("poll-status").textContent = "Lead polling failed"; });
+    }
+
+    function refreshNotifications() {
+      fetch(API_BASE + "/api/v1/mock-crm/notifications")
+        .then(function (r) { return r.json(); })
+        .then(function (json) {
+          var rows = (json.data || []).slice(0, 10);
+          var container = document.getElementById("notifications");
+          if (!rows.length) {
+            container.innerHTML = "<div class=\"text-sm text-slate-400\">No CRM notifications received</div>";
+            return;
+          }
+          container.innerHTML = rows.map(function (row) {
+            var p = row.payload || {};
+            return "<div class=\"flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#252536] bg-[#0a0a0f] px-3 py-2\">" +
+              "<span class=\"mono text-xs text-slate-300\">" + String(row.lead_id).slice(0, 8) + "...</span>" +
+              badge(p.classification, classificationClass(p.classification)) +
+              "<span class=\"mono text-sm\">" + (p.score == null ? "-" : Math.round(p.score)) + "</span>" +
+              "<span class=\"text-xs text-slate-400\">" + relativeTime(row.received_at) + "</span>" +
+              "</div>";
+          }).join("");
+        })
+        .catch(function () { document.getElementById("poll-status").textContent = "CRM polling failed"; });
+    }
+
+    function openLead(id) {
+      fetch(API_BASE + "/api/v1/leads/" + id)
+        .then(function (r) { return r.json(); })
+        .then(function (json) {
+          var events = ((json.data || {}).events || []);
+          document.getElementById("timeline").innerHTML = events.map(function (event) {
+            return "<div class=\"rounded-md border border-[#252536] bg-[#0a0a0f] p-3\">" +
+              "<div class=\"flex flex-wrap items-center justify-between gap-2\"><div class=\"font-semibold\">" + event.stage + "</div>" +
+              badge(event.status, event.status === "FAILED" ? "bg-red-500/15 text-red-300" : "bg-green-500/15 text-green-300") + "</div>" +
+              "<div class=\"mt-1 text-xs text-slate-400\">" + event.created_at + "</div>" +
+              (event.error_message ? "<div class=\"mt-2 text-sm text-red-300\">" + event.error_message + "</div>" : "") +
+              "<pre class=\"mono mt-3 max-h-64 overflow-auto rounded bg-[#050508] p-3 text-xs text-slate-300\">" + JSON.stringify(event.payload, null, 2) + "</pre>" +
+              "</div>";
+          }).join("");
+          document.getElementById("modal").classList.remove("hidden");
+        })
+        .catch(function () { showToast("Could not load lead details", false); });
+    }
+
+    document.getElementById("lead-form").addEventListener("submit", function (event) {
+      event.preventDefault();
+      var payload = {
+        idempotency_key: crypto.randomUUID(),
+        source: document.getElementById("source").value,
+        raw_data: {
+          name: document.getElementById("name").value,
+          contact: document.getElementById("contact").value,
+          message: document.getElementById("message").value,
+          metadata: { submitted_from: "dashboard" }
+        }
+      };
+      var body = JSON.stringify(payload);
+      hmacSignature(body)
+        .then(function (signature) {
+          return fetch(API_BASE + "/api/v1/webhooks/lead", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Webhook-Signature": signature },
+            body: body
+          });
+        })
+        .then(function (r) { return r.json().then(function (json) { return { status: r.status, json: json }; }); })
+        .then(function (result) {
+          if (result.status === 202) showToast("Lead queued - ID: " + result.json.data.lead_id, true);
+          else if (result.status === 401) showToast("Signature validation failed", false);
+          else showToast(result.json.error || "Lead submission failed", false);
+          refreshLeads();
+          refreshStats();
+        })
+        .catch(function () { showToast("Lead submission failed", false); });
+    });
+
+    document.getElementById("close-modal").addEventListener("click", function () {
+      document.getElementById("modal").classList.add("hidden");
+    });
+
+    refreshStats();
+    refreshLeads();
+    refreshNotifications();
+    intervals.push(setInterval(refreshStats, 2000));
+    intervals.push(setInterval(refreshLeads, 2000));
+    intervals.push(setInterval(refreshNotifications, 3000));
+    window.addEventListener("beforeunload", function () {
+      intervals.forEach(function (id) { clearInterval(id); });
+    });
+  </script>
+</body>
+</html>
